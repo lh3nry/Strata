@@ -18,8 +18,8 @@ LOAD_LINE = "The draft layer (MTP) is missing; downloading it once ({gb:.2f} GB)
 #: The line when the pinned file is already whole on the disk and only the run config lacks the draft-layer keys (Auto resolved to off at the install, or a key that was lost):
 #: setup uses the file there (its deferral path finds it) and writes the keys; nothing is downloaded.
 ON_LINE = "Turning the draft layer (MTP) back on: its file is already on this computer, nothing is downloaded."
-#: The line when the repair could not be had: the model starts without drafting (it is tried again at the next Load).
-FAILED_LINE = "The draft layer (MTP) could not be downloaded now, so the model starts without it. It is tried again at the next Load."
+#: Serve can still recover an installed runtime after setup fails to restore the config keys (#10362).
+FAILED_LINE = "The draft layer (MTP) could not be repaired. If no usable copy is installed, the model will start without it. Repair will be tried again at the next Load."
 
 
 def mtp_gb() -> float:
