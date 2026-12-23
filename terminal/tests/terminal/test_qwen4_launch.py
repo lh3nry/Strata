@@ -393,6 +393,38 @@ class Sidecars(unittest.TestCase):
         self.assertNotIn(F.MTP_MODE_KEY, off)
         self.assertNotIn(F.MTP_CONFIG_KEY, self.d())                                  # nothing said: no sidecar is looked for
 
+    def test_main_runtime_recovery_respects_explicit_off(self):
+        from serve import qwen4_kind as kind
+
+        rt = self.td / "main/balanced/mtp/rt"
+        rt.mkdir(parents=True)
+        for name in ("dense.bin", "dense.txt", "experts.strata"):
+            (rt / name).write_bytes(b"x")
+        (rt / "experts.txt").write_text("strata_file " + str(rt / "experts.strata"))
+        args = F.main_engine_args(F.main_paths(self.td, "Balanced"), self.td / F.PLE_FILES["Q4"],
+                                  ctx=32768, kv="int8", vision=False, build="Balanced", backend="hip")
+        base = dict(backend="hip", arch=F.ARCH, exe=F.exe_reference("Balanced", "hip", env={}),
+                    model_name=F.model_key("Balanced"), parallel=1, drafting="off", args=args)
+
+        def launch(cfg, **choices):
+            derived = R.derive_config(cfg, S.LaunchSettings(family=FAM, **choices), bool_flags=tune_knobs.BOOL_FLAGS)
+            with mock.patch.object(kind, "probe", return_value={"mtp": "1"}), \
+                    mock.patch.object(kind, "engine_card_archs", return_value=["gfx1201"]):
+                argv = kind.extra_args(derived, list(derived["args"]), "fake", announce=False)
+            return derived, argv
+
+        # A missing key alone still allows an upgraded installation to recover the layer.
+        _, recovered = launch(base)
+        self.assertEqual(recovered[recovered.index("--mtp") + 1], str(rt))
+        saved = {**base, F.MTP_CONFIG_KEY: str(rt), F.MTP_MODE_KEY: "on"}
+        for choice in ({"drafting": "off"}, {"mtp": "off"}):
+            with self.subTest(choice=choice):
+                off, argv = launch(saved, **choice)
+                self.assertNotIn("--mtp", argv)
+                self.assertEqual(argv[argv.index("--spec") + 1], "2")
+                _, resumed = launch(off, drafting="mtp")
+                self.assertIn("--mtp", resumed)
+
     def test_custom_gguf_keeps_its_saved_mtp_sidecar(self):
         custom = {**self.base, "model_name": "qwen4-35b-a3b-custom-test", "backend": "cuda",
                   "args": ["--model", str(self.td / "trunk40-GSQ-RCO-IQ3_XXS.gguf")],
