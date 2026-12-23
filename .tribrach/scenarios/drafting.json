@@ -1,0 +1,6 @@
+[
+  ["recover", "base", {}],
+  ["draftingOff", "saved", {"drafting":"off"}],
+  ["mtpOff", "saved", {"mtp":"off"}],
+  ["resume", "draftingOff", {"drafting":"mtp"}]
+]
