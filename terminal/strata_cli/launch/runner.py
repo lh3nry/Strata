@@ -1173,17 +1173,21 @@ def derive_config(base: dict, s: S.LaunchSettings, *, bool_flags: frozenset[str]
             cfg.update(qwen4_family.effort_keys(effort))                  # the level, the plain switch beside it and the word that says the switch is this launch's own (serve/qwen4_kind.py _config_level)
         cfg.pop("mtp", None)
         q4_build = qwen4_family.build_of_model_name(cfg.get("model_name")) or qwen4_family.build_of_file(qwen4_family.model_arg(cfg.get("args")))
-        asked_mtp = s.mtp or {"off": "off", "mtp": "on"}.get(str(s.drafting or ""))       # `--drafting off|mtp` (the Docker image's DRAFTING, the launcher's drafter choice) is the same question for Qwen4: its drafter IS the MTP layer, so off clears the key and the mode word too (it used to leave the stale sidecar key to start `--mtp ... --spec 3`)
+        asked_mtp = s.mtp or {"off": "off", "mtp": "on"}.get(str(s.drafting or ""))
         mtp_word = asked_mtp if qwen4_family.mtp_ready(qwen4_family.build_of_config(cfg), cfg.get("backend")) else "off"       # a .strata build on the standalone host: the engine takes no MTP yet, so no key (STRATA_BUILD_FLAG_READY); on a Mac it does
         if mtp_word == "off":
             cfg.pop(qwen4_family.MTP_CONFIG_KEY, None)
-            cfg.pop(qwen4_family.MTP_MODE_KEY, None)
+            if asked_mtp == "off" and qwen4_family.is_main_converted_config(cfg):
+                # Without an explicit Off, serve recovers the installed sibling runtime (#10362).
+                cfg[qwen4_family.MTP_MODE_KEY] = "off"
+            else:
+                cfg.pop(qwen4_family.MTP_MODE_KEY, None)
         elif mtp_word in ("on", "auto") and not cfg.get(qwen4_family.MTP_CONFIG_KEY) and not qwen4_family.is_main_converted_config(cfg):
             found = qwen4_family.find_mtp(qwen4_family.model_arg(cfg.get("args")))
             if found is not None:
                 cfg[qwen4_family.MTP_CONFIG_KEY] = str(found)
-        if mtp_word in ("on", "auto") and cfg.get(qwen4_family.MTP_CONFIG_KEY):
-            cfg[qwen4_family.MTP_MODE_KEY] = "on" if mtp_word == "on" else "auto"
+        if mtp_word in ("on", "auto") and (cfg.get(qwen4_family.MTP_CONFIG_KEY) or qwen4_family.is_main_converted_config(cfg)):
+            cfg[qwen4_family.MTP_MODE_KEY] = mtp_word
         if s.loop == "off" or not qwen4_family.loop_ready(qwen4_family.build_of_config(cfg), cfg.get("backend")):      # (coming for this build on this backend: an old config's key and flags go too) the Loop adapter (off by default): the key holds the file's path only when it is on; serve makes the engine flags from it
             cfg.pop(qwen4_family.LOOP_CONFIG_KEY, None)
             if isinstance(cfg.get("args"), list):            # (setup also writes `--loop-adapter FILE --loop-passes N --loop-coda C --loop-direct-t1` into the arguments: off takes them all out)
