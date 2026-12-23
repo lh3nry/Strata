@@ -193,6 +193,29 @@ class TerminalStart(unittest.TestCase):
             self.assertEqual(passes, [])
             self.assertNotIn((Q.FAILED_LINE, "warn"), said, "the layer came with the second pass: no 'could not be downloaded'")
 
+    def test_failed_repair_does_not_announce_plain_start_when_serve_recovers_mtp(self):
+        for error in (True, False):
+            with self.subTest(setup_error=error), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                base = root / "run.json"
+                base.write_text(json.dumps(main_config(root)), encoding="utf-8")
+                rt = converted_layer(root)  # complete sibling runtime, no key in the saved config
+
+                def ensure():
+                    if error:
+                        raise R.LaunchError("no connection", "", 1)
+                    return base
+
+                me, said = self.fake(ensure)
+                with mock.patch("strata_control.drafting.card_vram_mib", return_value=BIG * 1024):
+                    got = R.Runner.repair_qwen4_mtp(me, base)
+                cfg = json.loads(got.read_text(encoding="utf-8"))
+                argv = K.extra_args(cfg, list(cfg["args"]), None, announce=False)
+                self.assertEqual(argv[argv.index("--mtp") + 1], str(rt))
+                warnings = [text for text, level in said if level == "warn"]
+                self.assertEqual(len(warnings), 1)
+                self.assertNotIn("starts without it", warnings[0])
+
     def test_two_passes_without_the_layer_say_so_once_and_go_on(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
